@@ -1,0 +1,188 @@
+package com.example.care;
+
+import android.app.DatePickerDialog;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.Spinner;
+import android.widget.Toast;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.NotificationCompat;
+import java.util.Calendar;
+
+public class MainActivity extends AppCompatActivity {
+    private EditText etPatientName, etAge, etContactNumber, etAppointmentDate,
+            etMedicineDetails, etSymptoms;
+    private Spinner spSlotTiming;
+    private RadioGroup rgGender;
+    private CheckBox cbUrgent;
+    private Button btnBookAppointment, btnOrderMedicine, btnViewSummary,
+            btnSendMessage, btnReset, btnCallHelpline;
+    private static final String CHANNEL_ID = "med_plus_channel";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+        createNotificationChannel();
+
+        etPatientName = findViewById(R.id.etPatientName);
+        etAge = findViewById(R.id.etAge);
+        etContactNumber = findViewById(R.id.etContactNumber);
+        etAppointmentDate = findViewById(R.id.etAppointmentDate);
+        etMedicineDetails = findViewById(R.id.etMedicineDetails);
+        etSymptoms = findViewById(R.id.etSymptoms);
+        rgGender = findViewById(R.id.rgGender);
+        spSlotTiming = findViewById(R.id.spSlotTiming);
+        cbUrgent = findViewById(R.id.cbUrgent);
+        btnBookAppointment = findViewById(R.id.btnBookAppointment);
+        btnOrderMedicine = findViewById(R.id.btnOrderMedicine);
+        btnViewSummary = findViewById(R.id.btnViewSummary);
+        btnSendMessage = findViewById(R.id.btnSendMessage);
+        btnReset = findViewById(R.id.btnReset);
+        btnCallHelpline = findViewById(R.id.btnCallHelpline);
+
+        String[] slots = {"Select Time", "Morning", "Afternoon", "Evening"};
+        spSlotTiming.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_dropdown_item, slots));
+
+        TextWatcher fieldWatcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int i, int i1, int i2) {}
+            @Override public void onTextChanged(CharSequence s, int i, int i1, int i2) {}
+            @Override public void afterTextChanged(Editable s) {
+                updateButtonState();
+            }
+        };
+
+        etPatientName.addTextChangedListener(fieldWatcher);
+        etAge.addTextChangedListener(fieldWatcher);
+        etContactNumber.addTextChangedListener(fieldWatcher);
+        etAppointmentDate.addTextChangedListener(fieldWatcher);
+        etMedicineDetails.addTextChangedListener(fieldWatcher);
+
+        rgGender.setOnCheckedChangeListener((group, checkedId) -> updateButtonState());
+
+        updateButtonState();
+
+        etAppointmentDate.setOnClickListener(v -> {
+            final Calendar c = Calendar.getInstance();
+            new DatePickerDialog(this, (view, year, month, day) -> {
+                etAppointmentDate.setText(day + "/" + (month + 1) + "/" + year);
+                updateButtonState();
+            }, c.get(Calendar.YEAR), c.get(Calendar.MONTH),
+                    c.get(Calendar.DAY_OF_MONTH)).show();
+        });
+
+        btnBookAppointment.setOnClickListener(v -> {
+            String msg = "Appointment Booked Successfully for " +
+                    etPatientName.getText().toString();
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+            sendNotification("MedPlus", msg);
+        });
+
+        btnOrderMedicine.setOnClickListener(v -> {
+            String msg = "Medicine Order Placed Successfully for " +
+                    etPatientName.getText().toString();
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+            sendNotification("MedPlus", msg);
+        });
+
+        btnViewSummary.setOnClickListener(v -> {
+            String summary = getSummaryText("Summary");
+            Intent intent = new Intent(this, ResultActivity.class);
+            intent.putExtra("RESULT_DATA", summary);
+            startActivity(intent);
+        });
+
+        btnSendMessage.setOnClickListener(v -> {
+            String summary = getSummaryText("Summary");
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("smsto:" +
+                    etContactNumber.getText().toString()));
+            intent.putExtra("sms_body", summary);
+            startActivity(intent);
+        });
+
+        btnReset.setOnClickListener(v -> {
+            etPatientName.setText(""); etAge.setText("");
+            etContactNumber.setText("");
+            etAppointmentDate.setText(""); etMedicineDetails.setText("");
+            etSymptoms.setText("");
+            cbUrgent.setChecked(false); rgGender.clearCheck();
+            spSlotTiming.setSelection(0);
+            updateButtonState();
+        });
+
+        btnCallHelpline.setOnClickListener(v -> startActivity(new
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:108"))));
+    }
+
+    private String getSummaryText(String title) {
+        int genderId = rgGender.getCheckedRadioButtonId();
+        RadioButton rb = findViewById(genderId);
+        String gender = (rb != null) ? rb.getText().toString() : "N/A";
+        return title + "\n\n" +
+                "Name: " + etPatientName.getText().toString() + "\n" +
+                "Date: " + etAppointmentDate.getText().toString() + "\n" +
+                "Number: " + etContactNumber.getText().toString() + "\n" +
+                "Age: " + etAge.getText().toString() + "\n" +
+                "Gender: " + gender + "\n" +
+                "Time: " + spSlotTiming.getSelectedItem().toString() + "\n" +
+                "Medicine: " + etMedicineDetails.getText().toString() + "\n" +
+                "Notes: " + etSymptoms.getText().toString() + "\n" +
+                "Urgent: " + (cbUrgent.isChecked() ? "Yes" : "No");
+    }
+
+    private void updateButtonState() {
+        String name = etPatientName.getText().toString().trim();
+        String age = etAge.getText().toString().trim();
+        String contact = etContactNumber.getText().toString().trim();
+        String date = etAppointmentDate.getText().toString().trim();
+        String meds = etMedicineDetails.getText().toString().trim();
+
+        boolean isBaseFilled = !name.isEmpty() && !age.isEmpty() &&
+                contact.length() == 10 && rgGender.getCheckedRadioButtonId() != -1;
+
+        btnBookAppointment.setEnabled(isBaseFilled && !date.isEmpty());
+        btnBookAppointment.setAlpha((isBaseFilled && !date.isEmpty()) ? 1.0f : 0.5f);
+
+        btnOrderMedicine.setEnabled(isBaseFilled && !meds.isEmpty());
+        btnOrderMedicine.setAlpha((isBaseFilled && !meds.isEmpty()) ? 1.0f : 0.5f);
+
+        btnViewSummary.setEnabled(isBaseFilled);
+        btnViewSummary.setAlpha(isBaseFilled ? 1.0f : 0.5f);
+
+        btnSendMessage.setEnabled(isBaseFilled);
+        btnSendMessage.setAlpha(isBaseFilled ? 1.0f : 0.5f);
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
+                    "MedPlus", NotificationManager.IMPORTANCE_DEFAULT);
+            getSystemService(NotificationManager.class).createNotificationChannel(channel);
+        }
+    }
+
+    private void sendNotification(String title, String content) {
+        NotificationCompat.Builder builder = new
+                NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title)
+                .setContentText(content)
+                .setAutoCancel(true);
+        ((NotificationManager)
+                getSystemService(Context.NOTIFICATION_SERVICE)).notify(1, builder.build());
+    }
+}
